@@ -10,6 +10,8 @@
 [Paper](https://kwisatzh.github.io/observerbench/downloads/observerbench.pdf) ·
 [Archived release](https://doi.org/10.5281/zenodo.22136091)
 
+**December 2026:** ObserverBench is being folded into a broader study of internal monitors, with much stronger output baselines. Read the post: [What actually buys you a better LLM monitor](https://kwisatzh.github.io/observerbench/posts/better-llm-monitors/).
+
 An **observer** uses available measurements to estimate something we cannot
 read directly—for example, whether a model's proposed action is unsafe or what
 an edit inside the model will do. ObserverBench tests both the estimate and the
