@@ -27,7 +27,7 @@
   <style>
     .post { max-width: 46rem; margin: 2.5rem auto 4rem; padding: 0 1rem; line-height: 1.65; }
     .post h1 { font-size: 2rem; line-height: 1.25; margin-bottom: 1.5rem; }
-    .post h2 { margin-top: 2.25rem; }
+    .post h2 { font-size: 1.4rem; line-height: 1.3; letter-spacing: -0.01em; margin-top: 2.25rem; margin-bottom: 0.75rem; }
     .post .table-wrap { overflow-x: auto; margin: 1.25rem 0; }
     .post table { border-collapse: collapse; width: 100%; min-width: 0; font-size: 0.92rem; }
     .post th, .post td { border-bottom: 1px solid rgba(127,127,127,0.3); padding: 0.4rem 0.6rem; }
@@ -77,10 +77,10 @@
       <h2>Why outputs carry so much of the signal</h2>
       <p>For a linear probe, the full logits and the final layer carry nearly the same information. The logits are a linear image of the normalised final state, so the contest we were running was never really outputs against internals. It was the final layer against the middle layers.</p>
       <p>The decisions we tested also lived in the next token, or close to it: whether the forced answer is right, how much probability the model kept on the truth it was told to hide, what a checker thinks of the code. Training on next-token prediction tends to keep exactly that information at the top of the network. And when the model is a checker reading text, its internal states are computed from that text, so a classifier trained on the same text can learn much of the same thing.</p>
-      <p>Data processing limits information, not what a linear probe can extract, and the Gemma-4 MoE shows that the readability gap can be real. These reasons explain the ties we saw; they don't rule out internals winning somewhere else. Network engineering learned a version of this decades ago: Roughan, Thorup and Zhang (2003) found that how accurate a traffic-matrix estimate was didn't predict how well routing on it performed. A measurement earns its keep through the decision it improves, compared against the best alternative you could have used.</p>
+      <p>Data processing limits information, not what a linear probe can extract, and the Gemma-4 MoE shows that the readability gap can be real. These reasons explain the ties we saw; they don't rule out internals winning somewhere else. Network engineering learned a version of this decades ago: Roughan, Thorup and Zhang (2003) found that how accurate a traffic-matrix estimate was didn't predict how well routing on it performed. Measurements that improve downstream engineering tasks are different than measurements that help fit.</p>
       <h2>A free full-logit baseline</h2>
       <p>If your probe is a linear readout, you can compare it against the model's entire output distribution without storing a single vocabulary-sized vector.</p>
-      <p>The logits are z = n Wᵀ + b, where n is the final-norm output and W is the unembedding matrix. Ridge regression centres its features, and after centring the bias b drops out. Its predictions then depend on the features only through their Gram matrix, Z Zᵀ = N (WᵀW) Nᵀ. Factor WᵀW = CCᵀ, and ridge on N C, with the same penalty, gives exactly the same predictions as ridge on the full logits. We checked this numerically: the predictions agree to about 1e-11.</p>
+      <p>The logits are z = n·Wᵀ + b, where n is the final-norm output and W is the unembedding matrix. Stack each item's n as a row of a matrix N, and its logits as a row of Z. Ridge regression centres its features, and after centring the bias b drops out. Its predictions then depend on the features only through their Gram matrix, Z·Zᵀ = N·(WᵀW)·Nᵀ. Factor WᵀW = C·Cᵀ, where C is a d × d matrix and d is the model's hidden size. Then ridge on the d features N·C, with the same penalty, gives exactly the same predictions as ridge on the full logits, which have one feature per vocabulary token. We checked this numerically: the predictions agree to about 1e-11.</p>
       <pre><code>import numpy as np
 # N: (n_items, d) final-norm outputs at the readout position
 # W: (vocab, d)   unembedding matrix (lm_head.weight)
@@ -89,7 +89,7 @@ G = W.T.astype(np.float64) @ W.astype(np.float64)
 evals, evecs = np.linalg.eigh(G)
 C = evecs * np.sqrt(np.clip(evals, 0, None))        # G = C @ C.T
 X_full_logits = N @ C   # ridge on this == ridge on N @ W.T, the full logits</code></pre>
-      <p>Two things keep it exact. Don't standardise each logit separately; a single global scale is fine. For models with a logit soft-cap, such as Gemma, apply it to the pre-cap logits. If you want log-probabilities instead of raw logits, append logsumexp(z) as one extra column. We'll release a small tool for running the full comparison in January.</p>
+      <p>A few quick points: Don't standardise each logit separately; a single global scale is fine. For models with a logit soft-cap, such as Gemma, apply it to the pre-cap logits. If you want log-probabilities instead of raw logits, append logsumexp(z) as one extra column. We'll release a small tool for running the full comparison in January.</p>
       <h2>Where internal access has room to win</h2>
       <p>Everything here used cooperative models whose outputs honestly reflect what they're doing, linear probes, and decisions that sit in the next token. The places where we'd still expect internals to matter are the ones these experiments didn't reach. One is models trained to evade monitors. Another is decisions that must be made before any output exists, such as text released to the user as it is written. A third is actuators that act on hidden state, such as steering. The last is settings where you can't ask the model again or rerun it.</p>
       <p>We made a first, exploratory pass at the streaming case, on one request type with Qwen2.5-7B. At points during generation, a controller chose whether to continue, remind the model of its instructions, stop, or redirect, with text released either immediately or after an 8-token holdback.</p>
